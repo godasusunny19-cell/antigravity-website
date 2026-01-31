@@ -1,0 +1,128 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                 String  @id @default(cuid())
+  userId             String
+  type               String
+  provider           String
+  providerAccountId  String
+  refresh_token      String?
+  access_token       String?
+  expires_at         Int?
+  token_type         String?
+  scope              String?
+  id_token           String?
+  session_state      String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  phone         String?   @unique
+  role          String    @default("BORROWER") // BORROWER, LENDER, ADMIN
+  connectionCode String?   @unique
+  accounts      Account[]
+  sessions      Session[]
+  
+  loansAsBorrower Loan[] @relation("BorrowerLoans")
+  loansAsLender   Loan[] @relation("LenderLoans")
+  notifications   Notification[]
+  auditLogs       AuditLog[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Loan {
+  id              String    @id @default(cuid())
+  principal       Float
+  interestRate    Float
+  interestType    String    // SIMPLE, COMPOUND
+  frequency       String    // DAILY, WEEKLY, MONTHLY
+  startDate       DateTime
+  endDate         DateTime?
+  status          String    @default("PENDING") // PENDING, ACTIVE, CLOSED
+  
+  borrowerId      String
+  borrower        User      @relation("BorrowerLoans", fields: [borrowerId], references: [id])
+  
+  lenderId        String
+  lender          User      @relation("LenderLoans", fields: [lenderId], references: [id])
+  
+  payments        Payment[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Payment {
+  id          String   @id @default(cuid())
+  loanId      String
+  loan        Loan     @relation(fields: [loanId], references: [id])
+  amount      Float
+  date        DateTime @default(now())
+  status      String   @default("PENDING") // PENDING, APPROVED, REJECTED
+  proof       PaymentProof?
+  createdAt   DateTime @default(now())
+}
+
+model PaymentProof {
+  id          String   @id @default(cuid())
+  paymentId   String   @unique
+  payment     Payment  @relation(fields: [paymentId], references: [id])
+  fileUrl     String
+  fileType    String   // IMAGE, PDF
+  createdAt   DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  action    String
+  details   String?
+  createdAt DateTime @default(now())
+}
